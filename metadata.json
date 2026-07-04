@@ -1,0 +1,6 @@
+{
+  "name": "NotesApp",
+  "description": "An organic, tactile note-taking workspace designed for organizing thoughts, tracking creative pulses, and managing categories.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

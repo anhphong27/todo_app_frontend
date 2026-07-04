@@ -1,0 +1,31 @@
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700;800&family=Lexend:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Lexend", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", sans-serif;
+
+  --color-earth-moss: #4A5D4E;
+  --color-clay-terracotta: #D27D56;
+  --color-paper-cream: #FBF9F8;
+  --color-charcoal-soot: #333333;
+  --color-sage-highlight: #BFE982;
+  --color-sunset-accent: #FE9358;
+
+  --color-primary: #334537;
+  --color-on-primary: #ffffff;
+  --color-secondary: #924a28;
+  --color-on-secondary: #ffffff;
+  --color-background: #fbf9f8;
+}
+
+body {
+  background-color: #fbf9f8;
+  color: #333333;
+  font-family: "Lexend", sans-serif;
+}
+
+/* Custom handwriting style */
+.font-display {
+  font-family: "Bricolage Grotesque", sans-serif;
+}
