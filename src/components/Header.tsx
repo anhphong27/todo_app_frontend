@@ -113,42 +113,13 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Center text navigation as seen on pricing page */}
-      <div className="flex items-center gap-6">
-        <button
-          onClick={() => onChangeTab('Home')}
-          className={`text-xs uppercase tracking-wider font-semibold cursor-pointer transition-all ${
-            activeTab === 'Home' ? 'text-[#4A5D4E] border-b-2 border-[#D27D56] pb-1 font-bold' : 'text-gray-500 hover:text-gray-800'
-          }`}
-        >
-          Workspace
-        </button>
-        <button
-          onClick={() => onChangeTab('Analytics')}
-          className={`text-xs uppercase tracking-wider font-semibold cursor-pointer transition-all ${
-            activeTab === 'Analytics' ? 'text-[#4A5D4E] border-b-2 border-[#D27D56] pb-1 font-bold' : 'text-gray-500 hover:text-gray-800'
-          }`}
-        >
-          Pulse
-        </button>
-        <button
-          onClick={() => onChangeTab('Pricing')}
-          className={`text-xs uppercase tracking-wider font-semibold cursor-pointer transition-all ${
-            activeTab === 'Pricing' ? 'text-[#4A5D4E] border-b-2 border-[#D27D56] pb-1 font-bold' : 'text-gray-500 hover:text-gray-800'
-          }`}
-        >
-          Pricing
-        </button>
-      </div>
-
       {/* Right Navigation Icons */}
       <div className="flex items-center gap-4 pl-4 border-l border-[#eae8e7]">
         {/* Home Tab Icon */}
         <button
           onClick={() => onChangeTab('Home')}
-          className={`p-2 rounded-lg relative cursor-pointer transition-all ${
-            activeTab === 'Home' ? 'text-[#4A5D4E] bg-[#4A5D4E]/10' : 'text-gray-500 hover:text-[#4A5D4E]'
-          }`}
+          className={`p-2 rounded-lg relative cursor-pointer transition-all ${activeTab === 'Home' ? 'text-[#4A5D4E] bg-[#4A5D4E]/10' : 'text-gray-500 hover:text-[#4A5D4E]'
+            }`}
           title="Notes Workspace"
         >
           <Home size={20} />
@@ -160,9 +131,8 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Analytics Tab Icon */}
         <button
           onClick={() => onChangeTab('Analytics')}
-          className={`p-2 rounded-lg relative cursor-pointer transition-all ${
-            activeTab === 'Analytics' ? 'text-[#4A5D4E] bg-[#4A5D4E]/10' : 'text-gray-500 hover:text-[#4A5D4E]'
-          }`}
+          className={`p-2 rounded-lg relative cursor-pointer transition-all ${activeTab === 'Analytics' ? 'text-[#4A5D4E] bg-[#4A5D4E]/10' : 'text-gray-500 hover:text-[#4A5D4E]'
+            }`}
           title="Creative Pulse Analytics"
         >
           <BarChart2 size={20} />
@@ -174,9 +144,8 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Pricing Tab Icon */}
         <button
           onClick={() => onChangeTab('Pricing')}
-          className={`p-2 rounded-lg relative cursor-pointer transition-all ${
-            activeTab === 'Pricing' ? 'text-[#4A5D4E] bg-[#4A5D4E]/10' : 'text-gray-500 hover:text-[#4A5D4E]'
-          }`}
+          className={`p-2 rounded-lg relative cursor-pointer transition-all ${activeTab === 'Pricing' ? 'text-[#4A5D4E] bg-[#4A5D4E]/10' : 'text-gray-500 hover:text-[#4A5D4E]'
+            }`}
           title="Membership Pricing"
         >
           <CreditCard size={20} />
@@ -189,9 +158,8 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={() => onChangeTab('Auth')}
-            className={`p-2 rounded-lg relative cursor-pointer transition-all ${
-              activeTab === 'Auth' ? 'text-[#4A5D4E] bg-[#4A5D4E]/10' : 'text-gray-500 hover:text-[#4A5D4E]'
-            }`}
+            className={`p-2 rounded-lg relative cursor-pointer transition-all ${activeTab === 'Auth' ? 'text-[#4A5D4E] bg-[#4A5D4E]/10' : 'text-gray-500 hover:text-[#4A5D4E]'
+              }`}
             title={isLoggedIn ? `Account: ${userEmail}` : "Sign In / Register"}
           >
             <User size={20} />
