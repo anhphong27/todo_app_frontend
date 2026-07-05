@@ -8,7 +8,8 @@ import { NoteCard } from './components/NoteCard';
 import { AnalyticsView } from './components/AnalyticsView';
 import { AuthView } from './components/AuthView';
 import { PricingView } from './components/PricingView';
-import { Info, Sparkles, CheckCircle, Heart, Trash } from 'lucide-react';
+import { ConfirmDialog } from './components/ConfirmDialog';
+import { Info, Sparkles, CheckCircle, Heart, Trash, Plus } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 
 const STORAGE_KEY_NOTES = 'notesapp_notes_v1';
@@ -21,6 +22,9 @@ export default function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
+  const [isCreatingNote, setIsCreatingNote] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'All' | NoteStatus>('All');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('date-desc');
@@ -34,6 +38,28 @@ export default function App() {
   });
 
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'info' | 'error' } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ type: 'category' | 'note'; id: string } | null>(null);
+
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+    if (window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+    return 'light';
+  });
+
+  useEffect(() => {
+    const root = window.document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    localStorage.setItem('theme', theme);
+  }, [theme]);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  };
 
   // --- Initialize data from LocalStorage ---
   useEffect(() => {
@@ -151,6 +177,10 @@ export default function App() {
 
   // --- Delete Note ---
   const handleDeleteNote = (id: string) => {
+    setDeleteTarget({ type: 'note', id });
+  };
+
+  const executeDeleteNote = (id: string) => {
     const updatedNotes = notes.filter((n) => n.id !== id);
     setNotes(updatedNotes);
     localStorage.setItem(STORAGE_KEY_NOTES, JSON.stringify(updatedNotes));
@@ -199,6 +229,40 @@ export default function App() {
     setCategories(updatedCategories);
     localStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(updatedCategories));
     triggerToast(`Category "${name}" created!`, 'success');
+  };
+
+  // --- Edit Category ---
+  const handleEditCategory = (id: string, name: string, icon: string, color: string) => {
+    const updatedCategories = categories.map((c) =>
+      c.id === id ? { ...c, name, icon, color } : c
+    );
+    setCategories(updatedCategories);
+    localStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(updatedCategories));
+    triggerToast(`Category "${name}" updated!`, 'success');
+  };
+
+  // --- Delete Category ---
+  const handleDeleteCategory = (id: string) => {
+    setDeleteTarget({ type: 'category', id });
+  };
+
+  const executeDeleteCategory = (id: string) => {
+    const updatedCategories = categories.filter((c) => c.id !== id);
+    setCategories(updatedCategories);
+    localStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(updatedCategories));
+
+    // Update notes: move notes that belonged to this category to 'cat-journal' (default)
+    const updatedNotes = notes.map((n) =>
+      n.categoryId === id ? { ...n, categoryId: 'cat-journal' } : n
+    );
+    setNotes(updatedNotes);
+    localStorage.setItem(STORAGE_KEY_NOTES, JSON.stringify(updatedNotes));
+
+    if (selectedCategoryId === id) {
+      setSelectedCategoryId(null);
+    }
+
+    triggerToast('Category deleted successfully!', 'info');
   };
 
   // --- Update Plan ---
@@ -256,11 +320,24 @@ export default function App() {
       // Special section: show ONLY archived notes
       filtered = notes.filter((n) => n.status === 'Archived');
     } else if (selectedCategoryId) {
-      // Normal category: show notes of that category that are NOT archived
-      filtered = notes.filter((n) => n.categoryId === selectedCategoryId && n.status !== 'Archived');
+      // Normal category: show notes of that category
+      if (statusFilter === 'Archived') {
+        filtered = notes.filter((n) => n.categoryId === selectedCategoryId && n.status === 'Archived');
+      } else {
+        filtered = notes.filter((n) => n.categoryId === selectedCategoryId && n.status !== 'Archived');
+      }
     } else {
-      // Home default: show all notes that are NOT archived
-      filtered = notes.filter((n) => n.status !== 'Archived');
+      // Home default: show all notes
+      if (statusFilter === 'Archived') {
+        filtered = notes.filter((n) => n.status === 'Archived');
+      } else {
+        filtered = notes.filter((n) => n.status !== 'Archived');
+      }
+    }
+
+    // 1.5 Filter by Status Filter State
+    if (statusFilter !== 'All') {
+      filtered = filtered.filter((n) => n.status === statusFilter);
     }
 
     // 2. Filter by Search Query
@@ -294,26 +371,34 @@ export default function App() {
   const visibleNotes = getFilteredAndSortedNotes();
 
   return (
-    <div className="flex h-screen bg-[#fbf9f8] text-[#333333] font-sans antialiased overflow-hidden select-none">
-      {/* Sidebar (Full Height, Left) */}
-      <Sidebar
-        categories={categories}
-        selectedCategoryId={selectedCategoryId}
-        onSelectCategory={(id) => {
-          setSelectedCategoryId(id);
-          setEditingNote(null);
-          // Auto route back to workspace if user clicks a category while on another tab
-          setActiveTab('Home');
-        }}
-        onAddCategory={handleAddCategory}
-        onOpenSettings={() => {
-          setActiveTab('Pricing');
-          triggerToast('Settings -> Upgrade Options.', 'info');
-        }}
-        onOpenHelp={() => {
-          triggerToast('Help: Click headers to navigate or save a note with images!', 'info');
-        }}
-      />
+    <div className="flex h-screen bg-[#fbf9f8] dark:bg-[#121312] text-[#333333] dark:text-zinc-200 font-sans antialiased overflow-hidden select-none transition-colors duration-300">
+      {/* Sidebar Wrapper for collapse animation */}
+      <div className={`transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'w-0 opacity-0 -translate-x-full overflow-hidden' : 'w-64 opacity-100 translate-x-0'}`}>
+        <Sidebar
+          categories={categories}
+          selectedCategoryId={selectedCategoryId}
+          onSelectCategory={(id) => {
+            setSelectedCategoryId(id);
+            setEditingNote(null);
+            // Auto route back to workspace if user clicks a category while on another tab
+            setActiveTab('Home');
+          }}
+          onAddCategory={handleAddCategory}
+          onEditCategory={handleEditCategory}
+          onDeleteCategory={handleDeleteCategory}
+          onOpenSettings={() => {
+            setActiveTab('Pricing');
+            triggerToast('Settings -> Upgrade Options.', 'info');
+          }}
+          onOpenHelp={() => {
+            triggerToast('Help: Click headers to navigate or save a note with images!', 'info');
+          }}
+          onCreateNote={() => {
+            setIsCreatingNote(true);
+            setActiveTab('Home');
+          }}
+        />
+      </div>
 
       {/* Main Container Area */}
       <div className="flex-1 flex flex-col h-full overflow-hidden">
@@ -328,9 +413,19 @@ export default function App() {
           onSearchChange={setSearchQuery}
           sortBy={sortBy}
           onSortChange={setSortBy}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
           isLoggedIn={user.isLoggedIn}
           userEmail={user.email}
           onLogout={handleLogout}
+          onCreateNoteClick={() => {
+            setIsCreatingNote(true);
+            setActiveTab('Home');
+          }}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onToggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
         />
 
         {/* Dashboard Banner Alerts */}
@@ -342,10 +437,10 @@ export default function App() {
               exit={{ opacity: 0, y: -20 }}
               className={`fixed top-4 right-4 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold font-sans ${
                 toastMessage.type === 'success'
-                  ? 'bg-[#4A5D4E]/10 border-[#4A5D4E]/20 text-[#4A5D4E]'
+                  ? 'bg-[#4A5D4E]/10 border-[#4A5D4E]/20 text-[#4A5D4E] dark:bg-[#4A5D4E]/20 dark:border-[#4A5D4E]/30 dark:text-[#BFE982]'
                   : toastMessage.type === 'error'
-                  ? 'bg-red-50 border-red-100 text-red-600'
-                  : 'bg-orange-50 border-orange-100 text-[#D27D56]'
+                  ? 'bg-red-50 border-red-100 text-red-600 dark:bg-red-950/20 dark:border-red-900/30 dark:text-red-400'
+                  : 'bg-orange-50 border-orange-100 text-[#D27D56] dark:bg-[#D27D56]/20 dark:border-[#D27D56]/30 dark:text-[#FE9358]'
               }`}
             >
               <span>{toastMessage.text}</span>
@@ -354,15 +449,15 @@ export default function App() {
         </AnimatePresence>
 
         {/* Dynamic Canvas Routing */}
-        <div className="flex-1 overflow-y-auto px-8 py-6 bg-[#fbf9f8]">
+        <div className="flex-1 overflow-y-auto px-8 py-6 bg-[#fbf9f8] dark:bg-[#121312] transition-colors duration-300">
           <div className="max-w-[1200px] mx-auto">
             {activeTab === 'Home' && (
               <div className="space-y-6">
                 {/* Simulated Limit Bar */}
                 {user.plan === 'Seedling' && (
-                  <div className="bg-[#f0eded] border border-[#eae8e7] rounded-2xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600">
+                  <div className="bg-[#f0eded] dark:bg-zinc-900 border border-[#eae8e7] dark:border-zinc-800 rounded-2xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600 dark:text-zinc-400 transition-colors duration-300">
                     <div className="flex items-center gap-2">
-                      <span className="text-[#4A5D4E] font-bold">Plan: Seedling</span>
+                      <span className="text-[#4A5D4E] dark:text-[#BFE982] font-bold">Plan: Seedling</span>
                       <span>•</span>
                       <span>Usage: <strong>{activeNotesCount}</strong> of <strong>{noteCapacity}</strong> notes</span>
                     </div>
@@ -375,35 +470,60 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Composing Editor Section */}
-                <NoteEditor
-                  categories={categories}
-                  selectedCategoryId={selectedCategoryId}
-                  editingNote={editingNote}
-                  onSaveNote={handleSaveNote}
-                  onCancelEdit={() => setEditingNote(null)}
-                  noteLimitReached={isCapacityReached}
-                />
-
                 {/* Grid Title / Count header */}
                 <div className="flex justify-between items-baseline mb-4 mt-8 pt-2">
-                  <h3 className="text-2xl font-display font-bold italic text-[#1b1c1c] tracking-tight">
+                  <h3 className="text-2xl font-display font-bold italic text-[#1b1c1c] dark:text-zinc-100 tracking-tight transition-colors">
                     {selectedCategoryId === 'cat-archives'
                       ? 'Archived Thoughts'
                       : selectedCategoryId
                       ? `${categories.find((c) => c.id === selectedCategoryId)?.name || 'Category'} Thoughts`
                       : 'Recent Thoughts'}
                   </h3>
-                  <span className="text-xs text-gray-400 font-sans font-semibold">
-                    Showing {visibleNotes.length} notes
-                  </span>
+                  <div className="flex items-center gap-3">
+                    {(searchQuery.trim() || statusFilter !== 'All') && (
+                      <button
+                        onClick={() => {
+                          setSearchQuery('');
+                          setStatusFilter('All');
+                        }}
+                        className="text-xs text-[#D27D56] hover:text-[#b7613a] font-semibold cursor-pointer underline transition-colors"
+                      >
+                        Clear Filters
+                      </button>
+                    )}
+                    <span className="text-xs text-gray-400 dark:text-zinc-500 font-sans font-semibold transition-colors">
+                      Showing {visibleNotes.length} notes
+                    </span>
+                  </div>
                 </div>
 
                 {/* Notes Grid */}
                 {visibleNotes.length === 0 ? (
-                  <div className="py-16 text-center border-2 border-dashed border-gray-200 rounded-[24px] space-y-2">
-                    <p className="text-sm font-semibold text-gray-500 font-display italic">No thoughts found in this garden.</p>
-                    <p className="text-xs text-gray-400">Try creating a category, typing a new note, or clearing filters.</p>
+                  <div className="py-16 text-center border-2 border-dashed border-gray-200 dark:border-zinc-800 rounded-[24px] space-y-4 transition-colors duration-300">
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-gray-500 dark:text-zinc-400 font-display italic transition-colors">No thoughts found in this garden.</p>
+                      <p className="text-xs text-gray-400 dark:text-zinc-500 transition-colors">Try creating a category, typing a new note, or clearing filters.</p>
+                    </div>
+                    <div className="flex justify-center gap-3 pt-1">
+                      {(searchQuery.trim() || statusFilter !== 'All') && (
+                        <button
+                          onClick={() => {
+                            setSearchQuery('');
+                            setStatusFilter('All');
+                          }}
+                          className="px-4 py-2 bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-600 dark:text-zinc-300 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                        >
+                          Clear Filters
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setIsCreatingNote(true)}
+                        className="px-4 py-2 bg-[#D27D56] hover:bg-[#b7613a] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-sm shadow-[#D27D56]/10"
+                      >
+                        <Plus size={12} />
+                        <span>Create Note</span>
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -412,13 +532,13 @@ export default function App() {
                         const noteCat = categories.find((c) => c.id === note.categoryId) || categories[0];
                         return (
                           <NoteCard
-                            key={note.id}
-                            note={note}
-                            category={noteCat}
-                            onEdit={setEditingNote}
-                            onDelete={handleDeleteNote}
-                            onToggleArchive={handleToggleArchiveNote}
-                            onToggleFavorite={handleToggleFavoriteNote}
+                              key={note.id}
+                              note={note}
+                              category={noteCat}
+                              onEdit={setEditingNote}
+                              onDelete={handleDeleteNote}
+                              onToggleArchive={handleToggleArchiveNote}
+                              onToggleFavorite={handleToggleFavoriteNote}
                           />
                         );
                       })}
@@ -454,6 +574,74 @@ export default function App() {
           </div>
         </div>
       </div>
+
+      {/* Note Editor Modal Pop-up */}
+      <AnimatePresence>
+        {(isCreatingNote || editingNote) && (
+          <div 
+            className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50 backdrop-blur-sm"
+            onClick={() => {
+              setEditingNote(null);
+              setIsCreatingNote(false);
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="w-full max-w-3xl relative"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <NoteEditor
+                categories={categories}
+                selectedCategoryId={selectedCategoryId}
+                editingNote={editingNote}
+                onSaveNote={(noteData) => {
+                  handleSaveNote(noteData);
+                  setIsCreatingNote(false);
+                }}
+                onCancelEdit={() => {
+                  setEditingNote(null);
+                  setIsCreatingNote(false);
+                }}
+                noteLimitReached={isCapacityReached}
+              />
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Confirm Deletion Dialog Modal */}
+      <ConfirmDialog
+        isOpen={deleteTarget !== null}
+        title={deleteTarget?.type === 'category' ? 'Delete Category' : 'Delete Thought'}
+        targetName={
+          deleteTarget
+            ? deleteTarget.type === 'category'
+              ? (categories.find((c) => c.id === deleteTarget.id)?.name || 'Category') + ' Category'
+              : notes.find((n) => n.id === deleteTarget.id)?.title || 'Note'
+            : undefined
+        }
+        message={
+          deleteTarget?.type === 'category'
+            ? 'Deleting this category will move all the thoughts inside to your default Journal category.'
+            : 'Deleting this thought is permanent and cannot be undone.'
+        }
+        confirmText="Confirm Delete"
+        cancelText="Keep It"
+        onConfirm={() => {
+          if (deleteTarget) {
+            if (deleteTarget.type === 'category') {
+              executeDeleteCategory(deleteTarget.id);
+            } else {
+              executeDeleteNote(deleteTarget.id);
+            }
+          }
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
