@@ -46,7 +46,6 @@ export const INITIAL_NOTES: Note[] = [
     categoryId: 'cat-ideas',
     createdAt: new Date('2025-09-28T09:00:00.000Z').toISOString(),
     status: 'Draft',
-    favorite: true,
-    imageUrl: 'https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?auto=format&fit=crop&q=80&w=400'
+    favorite: true
   }
 ];

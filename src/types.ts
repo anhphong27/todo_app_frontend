@@ -1,40 +1,52 @@
-export type NoteStatus = 'Draft' | 'Completed' | 'Archived';
-
-export interface ListItem {
-  id: string;
-  text: string;
-  checked: boolean;
-}
+export type NoteStatus = 'pending' | 'in_progress' | 'done';
 
 export interface Note {
-  id: string;
+  id: number;
   title: string;
-  content: string;
-  categoryId: string;
-  createdAt: string;
+  description: string;
   status: NoteStatus;
-  favorite: boolean;
-  imageUrl?: string;
-  listItems?: ListItem[];
+  category: number | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface Category {
-  id: string;
+  id: number;
   name: string;
-  icon: string; // lucide icon name
-  color: string; // custom hex or tailwind class
 }
 
-export type SubscriptionPlan = 'Seedling' | 'Orchard';
+export type SubscriptionPlan = 'Free' | 'Pro';
+
+export interface TaskStatistics {
+  total: number;
+  by_status: {
+    todo_count: number;
+    in_progress_count: number;
+    done_count: number;
+  };
+  created_last_7_days: number;
+}
 
 export interface User {
-  email: string;
+  username: string;
   isLoggedIn: boolean;
   plan: SubscriptionPlan;
-  purchasedBoosters: string[]; // e.g. 'plus_50', 'plus_100'
   notesCount: number;
+  noteLimit: number;
+  taskStatistics?: TaskStatistics;
 }
 
 export type ActiveTab = 'Home' | 'Analytics' | 'Auth' | 'Pricing';
 
 export type SortOption = 'date-desc' | 'date-asc' | 'title-asc' | 'title-desc';
+
+export interface UserProfile {
+  username: string;
+  email: string;
+  full_name: string;
+  phone_number: string;
+  avatar_url: string;
+  bio: string;
+  is_subscribed: boolean;
+  note_limit: number;
+}

@@ -96,13 +96,10 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Collapsed Brand Indicator */}
         {isSidebarCollapsed && (
-          <div 
+          <div
             onClick={() => onChangeTab('Home')}
             className="flex items-center gap-2 cursor-pointer transition-all duration-200 select-none shrink-0"
           >
-            <div className="w-8 h-8 rounded-xl bg-[#4A5D4E] flex items-center justify-center text-white shadow-md shadow-[#4A5D4E]/15">
-              <Lightbulb size={16} />
-            </div>
             <span className="text-lg font-display font-bold text-[#4A5D4E] dark:text-[#BFE982] tracking-tight transition-colors">Note?</span>
           </div>
         )}
@@ -182,7 +179,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }}
                 className="flex items-center gap-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-[#eae8e7] dark:border-zinc-800 text-xs font-semibold text-gray-600 dark:text-zinc-400 rounded-xl cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800 transition-all select-none"
               >
-                <span>Status: {statusFilter}</span>
+                <span>Status: {statusFilter.replace('_', ' ')}</span>
                 <ChevronDown size={12} className="text-gray-400 transition-transform duration-200" />
               </button>
 
@@ -190,7 +187,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setShowStatusDropdown(false)} />
                   <div className="absolute left-0 mt-1.5 w-36 bg-white dark:bg-zinc-900 border border-[#eae8e7] dark:border-zinc-800 rounded-xl shadow-lg py-1.5 z-20 text-xs text-gray-700 dark:text-zinc-200 animate-fadeIn">
-                    {(['All', 'Draft', 'Completed', 'Archived'] as const).map((status) => (
+                    {(['All', 'pending', 'in_progress', 'done'] as const).map((status) => (
                       <button
                         key={status}
                         onClick={() => {
@@ -199,7 +196,7 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                         className={`w-full text-left px-4 py-2 hover:bg-[#f6f3f2] dark:hover:bg-zinc-800 transition-colors flex items-center justify-between ${statusFilter === status ? 'font-bold text-[#4A5D4E] dark:text-[#BFE982] bg-[#4A5D4E]/5 dark:bg-[#BFE982]/5' : ''}`}
                       >
-                        <span>{status}</span>
+                        <span className="capitalize">{status.replace('_', ' ')}</span>
                         {statusFilter === status && <Check size={12} className="text-[#4A5D4E] dark:text-[#BFE982]" />}
                       </button>
                     ))}
@@ -234,11 +231,10 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 key={tab.id}
                 onClick={() => onChangeTab(tab.id as ActiveTab)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all duration-200 ${
-                  isActive
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all duration-200 ${isActive
                     ? 'bg-white dark:bg-zinc-800 text-[#4A5D4E] dark:text-[#BFE982] shadow-sm font-bold scale-[1.02]'
                     : 'text-gray-500 dark:text-zinc-400 hover:text-gray-800 dark:hover:text-zinc-200 hover:bg-white/40 dark:hover:bg-zinc-700/30'
-                }`}
+                  }`}
                 title={tab.label}
               >
                 <Icon size={14} />

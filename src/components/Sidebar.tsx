@@ -6,27 +6,15 @@ import { motion, AnimatePresence } from 'motion/react';
 
 interface SidebarProps {
   categories: Category[];
-  selectedCategoryId: string | null;
-  onSelectCategory: (id: string | null) => void;
-  onAddCategory: (name: string, icon: string, color: string) => void;
-  onEditCategory: (id: string, name: string, icon: string, color: string) => void;
-  onDeleteCategory: (id: string) => void;
+  selectedCategoryId: number | null;
+  onSelectCategory: (id: number | null) => void;
+  onAddCategory: (name: string) => void;
+  onEditCategory: (id: number, name: string) => void;
+  onDeleteCategory: (id: number) => void;
   onOpenSettings: () => void;
   onOpenHelp: () => void;
   onCreateNote: () => void;
 }
-
-const AVAILABLE_ICONS = ['BookOpen', 'Briefcase', 'Lightbulb', 'Bookmark', 'Compass', 'Heart', 'Coffee', 'Award'];
-
-const AVAILABLE_COLORS = [
-  { bg: 'bg-indigo-100 text-indigo-700', border: 'border-indigo-400', value: '#6366f1' },
-  { bg: 'bg-[#0f766e]/10 text-[#0f766e]', border: 'border-[#0f766e]', value: '#0f766e' },
-  { bg: 'bg-[#4A5D4E]/10 text-[#4A5D4E]', border: 'border-[#4A5D4E]', value: '#4A5D4E' },
-  { bg: 'bg-[#BFE982]/20 text-[#4A5D4E]', border: 'border-[#BFE982]', value: '#BFE982' },
-  { bg: 'bg-[#D27D56]/10 text-[#D27D56]', border: 'border-[#D27D56]', value: '#D27D56' },
-  { bg: 'bg-[#FE9358]/10 text-[#FE9358]', border: 'border-[#FE9358]', value: '#FE9358' },
-  { bg: 'bg-rose-100 text-rose-700', border: 'border-rose-400', value: '#f43f5e' }
-];
 
 export const Sidebar: React.FC<SidebarProps> = ({
   categories,
@@ -40,19 +28,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCreateNote,
 }) => {
   const [isCreating, setIsCreating] = useState(false);
-  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
   const [newCatName, setNewCatName] = useState('');
-  const [selectedIcon, setSelectedIcon] = useState('Bookmark');
-  const [selectedColorIndex, setSelectedColorIndex] = useState(0);
 
   const handleEditClick = (cat: Category) => {
     setEditingCategoryId(cat.id);
     setNewCatName(cat.name);
-    setSelectedIcon(cat.icon);
-
-    const colorIndex = AVAILABLE_COLORS.findIndex((c) => c.bg === cat.color);
-    setSelectedColorIndex(colorIndex >= 0 ? colorIndex : 0);
-
     setIsCreating(true);
   };
 
@@ -66,20 +47,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
     e.preventDefault();
     if (!newCatName.trim()) return;
 
-    const colorConfig = AVAILABLE_COLORS[selectedColorIndex];
-
     if (editingCategoryId) {
       onEditCategory(
         editingCategoryId,
-        newCatName.trim(),
-        selectedIcon,
-        colorConfig.bg
+        newCatName.trim()
       );
     } else {
       onAddCategory(
-        newCatName.trim(),
-        selectedIcon,
-        colorConfig.bg
+        newCatName.trim()
       );
     }
 
@@ -87,51 +62,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setNewCatName('');
     setIsCreating(false);
     setEditingCategoryId(null);
-  };
-
-  // Helper function to extract active background and text styling classes dynamically
-  const getActiveCategoryStyles = (colorStr: string) => {
-    const [bgClass, textClass] = colorStr.split(' ');
-
-    // Check if arbitrary hex color exists (e.g. bg-[#D27D56]/10)
-    if (bgClass.includes('[#')) {
-      const hexColor = bgClass.match(/#([A-Fa-f0-9]{6})/)?.[0];
-      if (hexColor) {
-        const isLightColor = hexColor.toUpperCase() === '#BFE982';
-        return {
-          bg: `bg-[${hexColor}]`,
-          text: isLightColor ? 'text-[#4A5D4E] font-bold shadow-sm' : 'text-white font-bold shadow-sm',
-          iconBg: isLightColor ? 'bg-[#4A5D4E]/10' : 'bg-white/20',
-          iconText: isLightColor ? 'text-[#4A5D4E]' : 'text-white'
-        };
-      }
-    }
-
-    // Tailwind standard classes
-    if (bgClass.includes('indigo-')) {
-      return {
-        bg: 'bg-indigo-600',
-        text: 'text-white font-bold shadow-sm',
-        iconBg: 'bg-white/20',
-        iconText: 'text-white'
-      };
-    }
-    if (bgClass.includes('rose-')) {
-      return {
-        bg: 'bg-rose-600',
-        text: 'text-white font-bold shadow-sm',
-        iconBg: 'bg-white/20',
-        iconText: 'text-white'
-      };
-    }
-
-    // Default fallback
-    return {
-      bg: 'bg-[#4A5D4E]',
-      text: 'text-white font-bold shadow-sm',
-      iconBg: 'bg-white/20',
-      iconText: 'text-white'
-    };
   };
 
   return (
@@ -204,49 +134,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 required
               />
 
-              {/* Icon selector */}
-              <div className="space-y-1">
-                <span className="text-[9px] font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-wider">Select Icon</span>
-                <div className="grid grid-cols-4 gap-1">
-                  {AVAILABLE_ICONS.map((icon) => (
-                    <button
-                      key={icon}
-                      type="button"
-                      onClick={() => setSelectedIcon(icon)}
-                      className={`p-1.5 rounded-lg flex justify-center items-center transition-all border cursor-pointer ${selectedIcon === icon
-                        ? 'bg-[#4A5D4E] text-white border-[#4A5D4E]'
-                        : 'bg-white dark:bg-zinc-900 text-gray-500 dark:text-zinc-400 border-[#eae8e7] dark:border-zinc-800 hover:bg-gray-50 dark:hover:bg-zinc-800 hover:border-gray-300 dark:hover:border-zinc-700'
-                        }`}
-                    >
-                      <LucideIcon name={icon} size={12} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Color selector */}
-              <div className="space-y-1">
-                <span className="text-[9px] font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-wider">Select Color</span>
-                <div className="flex gap-1.5 flex-wrap pt-0.5">
-                  {AVAILABLE_COLORS.map((color, index) => (
-                    <button
-                      key={index}
-                      type="button"
-                      onClick={() => setSelectedColorIndex(index)}
-                      className={`w-5 h-5 rounded-full flex justify-center items-center transition-all border cursor-pointer ${selectedColorIndex === index
-                        ? 'ring-2 ring-offset-1 ring-[#4A5D4E] dark:ring-[#BFE982] dark:ring-offset-zinc-900 border-[#4A5D4E] dark:border-[#BFE982]'
-                        : 'border-[#eae8e7] dark:border-zinc-800 hover:scale-105'
-                        }`}
-                      style={{ backgroundColor: color.value }}
-                    >
-                      {selectedColorIndex === index && (
-                        <Check size={10} className="text-white drop-shadow-sm" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               <button
                 type="submit"
                 className="w-full py-1.5 bg-[#4A5D4E] hover:bg-[#3d4d40] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer active:scale-[0.98]"
@@ -282,9 +169,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Dynamic Categories */}
         {categories.map((cat) => {
           const isActive = selectedCategoryId === cat.id;
-          const isSystemCategory = cat.id === 'cat-archives';
-          const activeStyle = getActiveCategoryStyles(cat.color);
-          const [bgClass, textClass] = (cat.color || 'bg-gray-100 text-gray-600').split(' ');
+          const activeStyle = {
+            bg: 'bg-[#4A5D4E]',
+            text: 'text-white font-bold shadow-sm',
+            iconBg: 'bg-white/20',
+            iconText: 'text-white'
+          };
+          const bgClass = 'bg-gray-100 dark:bg-zinc-800';
+          const textClass = 'text-gray-600 dark:text-zinc-400';
 
           return (
             <div
@@ -307,39 +199,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     ? `${activeStyle.iconBg} ${activeStyle.iconText}`
                     : `${bgClass} ${textClass}`
                   }`}>
-                  <LucideIcon name={cat.icon} size={14} />
+                  <LucideIcon name="Bookmark" size={14} />
                 </div>
                 <span>{cat.name}</span>
               </div>
 
-              {/* Edit/Delete Actions (Only visible on hover/active and NOT for system categories like Archives) */}
-              {!isSystemCategory && (
-                <div className={`opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-all duration-150 flex items-center gap-1 shrink-0 ${isActive ? 'text-white/80' : 'text-gray-400 dark:text-zinc-500'
-                  }`}>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleEditClick(cat);
-                    }}
-                    className={`p-1 rounded-md transition-colors cursor-pointer ${isActive ? 'hover:bg-white/20 hover:text-white' : 'hover:bg-gray-200 dark:hover:bg-zinc-800 hover:text-gray-700 dark:hover:text-zinc-200'
-                      }`}
-                    title="Edit category"
-                  >
-                    <Edit2 size={12} />
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDeleteCategory(cat.id);
-                    }}
-                    className={`p-1 rounded-md transition-colors cursor-pointer ${isActive ? 'hover:bg-white/20 hover:text-red-200' : 'hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-500'
-                      }`}
-                    title="Delete category"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              )}
+              {/* Edit/Delete Actions (Only visible on hover/active) */}
+              <div className={`opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-all duration-150 flex items-center gap-1 shrink-0 ${isActive ? 'text-white/80' : 'text-gray-400 dark:text-zinc-500'
+                }`}>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleEditClick(cat);
+                  }}
+                  className={`p-1 rounded-md transition-colors cursor-pointer ${isActive ? 'hover:bg-white/20 hover:text-white' : 'hover:bg-gray-200 dark:hover:bg-zinc-800 hover:text-gray-700 dark:hover:text-zinc-200'
+                    }`}
+                  title="Edit category"
+                >
+                  <Edit2 size={12} />
+                </button>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDeleteCategory(cat.id);
+                  }}
+                  className={`p-1 rounded-md transition-colors cursor-pointer ${isActive ? 'hover:bg-white/20 hover:text-red-200' : 'hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-500'
+                    }`}
+                  title="Delete category"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
             </div>
           );
         })}
