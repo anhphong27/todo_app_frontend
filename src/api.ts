@@ -1,6 +1,6 @@
 import { Note, Category } from './types';
 
-const API_BASE_URL = 'http://localhost:8000/api/v1';
+const API_BASE_URL = 'https://todo-app-lyqb.onrender.com/api/v1';
 
 function getAuthHeaders() {
   const token = localStorage.getItem('access_token');
