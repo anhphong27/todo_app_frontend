@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { Note, Category, SubscriptionPlan, User, ActiveTab, SortOption, NoteStatus } from './types';
-import { INITIAL_CATEGORIES, INITIAL_NOTES } from './data';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { NoteEditor } from './components/NoteEditor';
@@ -8,66 +7,97 @@ import { NoteCard } from './components/NoteCard';
 import { AnalyticsView } from './components/AnalyticsView';
 import { AuthView } from './components/AuthView';
 import { PricingView } from './components/PricingView';
-import { Info, Sparkles, CheckCircle, Heart, Trash } from 'lucide-react';
+import { ConfirmDialog } from './components/ConfirmDialog';
+import { Plus } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { api } from './api';
 
-const STORAGE_KEY_NOTES = 'notesapp_notes_v1';
-const STORAGE_KEY_CATEGORIES = 'notesapp_categories_v1';
 const STORAGE_KEY_USER = 'notesapp_user_v1';
 
 export default function App() {
   // --- States ---
   const [notes, setNotes] = useState<Note[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
+  const [isCreatingNote, setIsCreatingNote] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'All' | NoteStatus>('All');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('date-desc');
-  const [activeTab, setActiveTab] = useState<ActiveTab>('Home');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('Auth');
   const [user, setUser] = useState<User>({
-    email: 'hello@example.com',
-    isLoggedIn: true,
-    plan: 'Seedling',
-    purchasedBoosters: [],
-    notesCount: 0
+    username: '',
+    isLoggedIn: false,
+    plan: 'Free',
+    notesCount: 0,
+    noteLimit: 10
   });
 
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'info' | 'error' } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ type: 'category' | 'note'; id: number } | null>(null);
 
-  // --- Initialize data from LocalStorage ---
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+    if (window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+    return 'light';
+  });
+
   useEffect(() => {
-    const savedNotes = localStorage.getItem(STORAGE_KEY_NOTES);
-    const savedCategories = localStorage.getItem(STORAGE_KEY_CATEGORIES);
+    const root = window.document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    localStorage.setItem('theme', theme);
+  }, [theme]);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  };
+
+  // Fetch Data
+  const fetchData = async () => {
+    try {
+      const [fetchedTasks, fetchedCategories, fetchedStats] = await Promise.all([
+        api.tasks.list(),
+        api.categories.list(),
+        api.dashboard.stats()
+      ]);
+      setNotes(fetchedTasks);
+      setCategories(fetchedCategories);
+      setUser(prev => {
+        const updatedUser = { 
+          ...prev, 
+          notesCount: fetchedTasks.length,
+          plan: fetchedStats.account_info.is_pro ? 'Pro' as SubscriptionPlan : 'Free' as SubscriptionPlan,
+          noteLimit: fetchedStats.account_info.quota_limit,
+          taskStatistics: fetchedStats.task_statistics
+        };
+        localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(updatedUser));
+        return updatedUser;
+      });
+    } catch (err) {
+      console.error("Failed to fetch data", err);
+      triggerToast('Failed to sync with backend.', 'error');
+    }
+  };
+
+  // --- Initialize data from LocalStorage/Backend ---
+  useEffect(() => {
     const savedUser = localStorage.getItem(STORAGE_KEY_USER);
-
-    if (savedNotes) {
-      setNotes(JSON.parse(savedNotes));
-    } else {
-      setNotes(INITIAL_NOTES);
-      localStorage.setItem(STORAGE_KEY_NOTES, JSON.stringify(INITIAL_NOTES));
-    }
-
-    if (savedCategories) {
-      setCategories(JSON.parse(savedCategories));
-    } else {
-      setCategories(INITIAL_CATEGORIES);
-      localStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
-    }
-
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    } else {
-      // By default, start with a simulated logged in account to let users preview the workspace instantly
-      const defaultUser: User = {
-        email: 'hello@example.com',
-        isLoggedIn: true,
-        plan: 'Seedling',
-        purchasedBoosters: [],
-        notesCount: INITIAL_NOTES.length
-      };
-      setUser(defaultUser);
-      localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(defaultUser));
+    const token = localStorage.getItem('access_token');
+    
+    if (savedUser && token) {
+      const parsedUser = JSON.parse(savedUser);
+      setUser(parsedUser);
+      if (parsedUser.isLoggedIn) {
+        setActiveTab('Home');
+        fetchData();
+      }
     }
   }, []);
 
@@ -80,170 +110,141 @@ export default function App() {
   };
 
   // --- Calculations: Note Limits ---
-  const getNoteCapacity = () => {
-    if (user.plan === 'Orchard') return Infinity;
-    let limit = 4; // Default capacity in Seedling for this demo to easily showcase upgrade triggers
-    if (user.purchasedBoosters.includes('plus_50')) limit += 50;
-    if (user.purchasedBoosters.includes('plus_100')) limit += 100;
-    return limit;
-  };
-
-  const noteCapacity = getNoteCapacity();
+  const noteCapacity = user.noteLimit;
   const activeNotesCount = notes.length;
   const isCapacityReached = activeNotesCount >= noteCapacity;
 
   // --- Save / Update Note ---
-  const handleSaveNote = (noteData: {
+  const handleSaveNote = async (noteData: {
     title: string;
-    content: string;
-    categoryId: string;
+    description: string;
+    category: number | null;
     status: NoteStatus;
-    imageUrl?: string;
-    listItems?: any[];
   }) => {
-    let updatedNotes: Note[] = [];
-
-    if (editingNote) {
-      // Update existing note
-      updatedNotes = notes.map((n) =>
-        n.id === editingNote.id
-          ? {
-              ...n,
-              ...noteData,
-              updatedAt: new Date().toISOString(),
-            }
-          : n
-      );
-      setEditingNote(null);
-      triggerToast('Thought updated successfully!', 'success');
-    } else {
-      // Check limit before saving new
-      if (isCapacityReached) {
-        triggerToast('Capacity limit reached! Expand your workspace on the Pricing tab.', 'error');
-        return;
+    try {
+      if (editingNote) {
+        await api.tasks.update(editingNote.id, noteData);
+        setEditingNote(null);
+        triggerToast('Thought updated successfully!', 'success');
+      } else {
+        if (isCapacityReached) {
+          triggerToast('Capacity limit reached! Expand your workspace on the Pricing tab.', 'error');
+          return;
+        }
+        await api.tasks.create(noteData);
+        triggerToast('New thought added to your garden!', 'success');
       }
-
-      // Create new note
-      const newNote: Note = {
-        id: `note-${Date.now()}`,
-        title: noteData.title,
-        content: noteData.content,
-        categoryId: noteData.categoryId,
-        createdAt: new Date().toISOString(),
-        status: noteData.status,
-        favorite: false,
-        imageUrl: noteData.imageUrl,
-        listItems: noteData.listItems,
-      };
-
-      updatedNotes = [newNote, ...notes];
-      triggerToast('New thought added to your garden!', 'success');
+      fetchData();
+    } catch (err) {
+      triggerToast('Failed to save note.', 'error');
     }
-
-    setNotes(updatedNotes);
-    localStorage.setItem(STORAGE_KEY_NOTES, JSON.stringify(updatedNotes));
-
-    // Update user stats
-    const updatedUser = { ...user, notesCount: updatedNotes.length };
-    setUser(updatedUser);
-    localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(updatedUser));
   };
 
   // --- Delete Note ---
-  const handleDeleteNote = (id: string) => {
-    const updatedNotes = notes.filter((n) => n.id !== id);
-    setNotes(updatedNotes);
-    localStorage.setItem(STORAGE_KEY_NOTES, JSON.stringify(updatedNotes));
-    triggerToast('Thought removed from garden.', 'info');
-
-    const updatedUser = { ...user, notesCount: updatedNotes.length };
-    setUser(updatedUser);
-    localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(updatedUser));
+  const handleDeleteNote = (id: number) => {
+    setDeleteTarget({ type: 'note', id });
   };
 
-  // --- Toggle Archive Note ---
-  const handleToggleArchiveNote = (id: string) => {
-    const updatedNotes = notes.map((n) => {
-      if (n.id === id) {
-        const isArchived = n.status === 'Archived';
-        return {
-          ...n,
-          status: (isArchived ? 'Draft' : 'Archived') as NoteStatus,
-        };
-      }
-      return n;
-    });
-    setNotes(updatedNotes);
-    localStorage.setItem(STORAGE_KEY_NOTES, JSON.stringify(updatedNotes));
-    triggerToast('Note status updated.', 'success');
-  };
-
-  // --- Toggle Favorite / Star Note ---
-  const handleToggleFavoriteNote = (id: string) => {
-    const updatedNotes = notes.map((n) =>
-      n.id === id ? { ...n, favorite: !n.favorite } : n
-    );
-    setNotes(updatedNotes);
-    localStorage.setItem(STORAGE_KEY_NOTES, JSON.stringify(updatedNotes));
+  const executeDeleteNote = async (id: number) => {
+    try {
+      await api.tasks.delete(id);
+      triggerToast('Thought removed from garden.', 'info');
+      fetchData();
+    } catch (err) {
+      triggerToast('Failed to delete note.', 'error');
+    }
   };
 
   // --- Add Category ---
-  const handleAddCategory = (name: string, icon: string, color: string) => {
-    const newCategory: Category = {
-      id: `cat-${Date.now()}`,
-      name,
-      icon,
-      color,
-    };
-    const updatedCategories = [...categories, newCategory];
-    setCategories(updatedCategories);
-    localStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(updatedCategories));
-    triggerToast(`Category "${name}" created!`, 'success');
+  const handleAddCategory = async (name: string, icon: string, color: string) => {
+    try {
+      await api.categories.create({ name });
+      triggerToast(`Category "${name}" created!`, 'success');
+      fetchData();
+    } catch (err) {
+      triggerToast('Failed to create category.', 'error');
+    }
+  };
+
+  // --- Edit Category ---
+  const handleEditCategory = async (id: number, name: string, icon: string, color: string) => {
+    try {
+      await api.categories.update(id, { name });
+      triggerToast(`Category "${name}" updated!`, 'success');
+      fetchData();
+    } catch (err) {
+      triggerToast('Failed to update category.', 'error');
+    }
+  };
+
+  // --- Delete Category ---
+  const handleDeleteCategory = (id: number) => {
+    setDeleteTarget({ type: 'category', id });
+  };
+
+  const executeDeleteCategory = async (id: number) => {
+    try {
+      await api.categories.delete(id);
+      if (selectedCategoryId === id) {
+        setSelectedCategoryId(null);
+      }
+      triggerToast('Category deleted successfully!', 'info');
+      fetchData();
+    } catch (err) {
+      triggerToast('Failed to delete category.', 'error');
+    }
   };
 
   // --- Update Plan ---
-  const handleUpdatePlan = (plan: SubscriptionPlan) => {
-    const updatedUser = { ...user, plan };
-    setUser(updatedUser);
-    localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(updatedUser));
-    triggerToast(plan === 'Orchard' ? 'Subscribed to Orchard! Notes limit is now infinite.' : 'Plan updated.', 'success');
-  };
-
-  // --- Purchase Booster ---
-  const handlePurchaseBooster = (boosterId: string) => {
-    if (user.purchasedBoosters.includes(boosterId)) return;
-    const updatedUser = {
-      ...user,
-      purchasedBoosters: [...user.purchasedBoosters, boosterId],
-    };
-    setUser(updatedUser);
-    localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(updatedUser));
-    triggerToast('Booster activated! Your storage limit has expanded.', 'success');
+  const handleUpdatePlan = async () => {
+    try {
+      const res = await api.payments.upgrade();
+      const updatedUser = { ...user, plan: 'Pro' as SubscriptionPlan, noteLimit: res.new_note_limit || 100 };
+      setUser(updatedUser);
+      localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(updatedUser));
+      triggerToast('Subscribed to Pro! Notes limit increased.', 'success');
+      fetchData();
+    } catch (err: any) {
+      triggerToast(err.message || 'Failed to upgrade plan.', 'error');
+    }
   };
 
   // --- Auth Handlers ---
-  const handleLoginSuccess = (email: string) => {
+  const handleLoginSuccess = (username: string) => {
     const updatedUser = {
       ...user,
-      email,
+      username,
       isLoggedIn: true,
     };
     setUser(updatedUser);
     localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(updatedUser));
     setActiveTab('Home');
     triggerToast('Access granted. Welcome back!', 'success');
+    fetchData();
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      const refresh = localStorage.getItem('refresh_token');
+      if (refresh) {
+        await api.auth.logout({ refresh_token: refresh });
+      }
+    } catch (err) {
+      console.error('Logout API failed', err);
+    }
     const updatedUser = {
-      email: '',
+      username: '',
       isLoggedIn: false,
-      plan: 'Seedling' as SubscriptionPlan,
-      purchasedBoosters: [],
-      notesCount: notes.length,
+      plan: 'Free' as SubscriptionPlan,
+      notesCount: 0,
+      noteLimit: 10,
     };
     setUser(updatedUser);
+    setNotes([]);
+    setCategories([]);
     localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(updatedUser));
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
     setActiveTab('Auth');
     triggerToast('Logged out of workspace safely.', 'info');
   };
@@ -252,15 +253,13 @@ export default function App() {
   const getFilteredAndSortedNotes = () => {
     // 1. Filter by Selected Category
     let filtered = notes;
-    if (selectedCategoryId === 'cat-archives') {
-      // Special section: show ONLY archived notes
-      filtered = notes.filter((n) => n.status === 'Archived');
-    } else if (selectedCategoryId) {
-      // Normal category: show notes of that category that are NOT archived
-      filtered = notes.filter((n) => n.categoryId === selectedCategoryId && n.status !== 'Archived');
-    } else {
-      // Home default: show all notes that are NOT archived
-      filtered = notes.filter((n) => n.status !== 'Archived');
+    if (selectedCategoryId !== null) {
+      filtered = notes.filter((n) => n.category === selectedCategoryId);
+    }
+
+    // 1.5 Filter by Status Filter State
+    if (statusFilter !== 'All') {
+      filtered = filtered.filter((n) => n.status === statusFilter);
     }
 
     // 2. Filter by Search Query
@@ -269,17 +268,17 @@ export default function App() {
       filtered = filtered.filter(
         (n) =>
           n.title.toLowerCase().includes(q) ||
-          n.content.toLowerCase().includes(q)
+          n.description.toLowerCase().includes(q)
       );
     }
 
     // 3. Sort by SortOption
     return [...filtered].sort((a, b) => {
       if (sortBy === 'date-desc') {
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
       }
       if (sortBy === 'date-asc') {
-        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
       }
       if (sortBy === 'title-asc') {
         return a.title.localeCompare(b.title);
@@ -293,31 +292,87 @@ export default function App() {
 
   const visibleNotes = getFilteredAndSortedNotes();
 
-  return (
-    <div className="flex h-screen bg-[#fbf9f8] text-[#333333] font-sans antialiased overflow-hidden select-none">
-      {/* Sidebar (Full Height, Left) */}
-      <Sidebar
-        categories={categories}
-        selectedCategoryId={selectedCategoryId}
-        onSelectCategory={(id) => {
-          setSelectedCategoryId(id);
-          setEditingNote(null);
-          // Auto route back to workspace if user clicks a category while on another tab
-          setActiveTab('Home');
-        }}
-        onAddCategory={handleAddCategory}
-        onOpenSettings={() => {
-          setActiveTab('Pricing');
-          triggerToast('Settings -> Upgrade Options.', 'info');
-        }}
-        onOpenHelp={() => {
-          triggerToast('Help: Click headers to navigate or save a note with images!', 'info');
-        }}
-      />
+  // If not logged in, show full screen auth page
+  if (!user.isLoggedIn) {
+    return (
+      <div className="flex min-h-[100dvh] w-full items-center justify-center bg-[#fbf9f8] dark:bg-[#121312] transition-colors duration-300 p-4 relative font-sans">
+        <div className="absolute top-6 right-6">
+          <button
+            onClick={handleToggleTheme}
+            className="p-2.5 rounded-[24px] border border-[#eae8e7] dark:border-zinc-800 bg-[#fcfaf9] dark:bg-zinc-900 text-gray-500 dark:text-zinc-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-colors shadow-sm cursor-pointer"
+            title="Toggle theme"
+          >
+            {theme === 'light' ? (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707-.707m12.728 0l-.707.707M6.343 6.343l-.707-.707M14 12a2 2 0 11-4 0 2 2 0 014 0z" />
+              </svg>
+            )}
+          </button>
+        </div>
 
-      {/* Main Container Area */}
+        <AuthView
+          onLoginSuccess={handleLoginSuccess}
+          isLoggedIn={user.isLoggedIn}
+          currentUserEmail={user.username}
+          onLogout={handleLogout}
+          user={user}
+        />
+
+        <AnimatePresence>
+          {toastMessage && (
+            <motion.div
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className={`fixed top-4 right-4 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold font-sans ${
+                toastMessage.type === 'success'
+                  ? 'bg-[#4A5D4E]/10 border-[#4A5D4E]/20 text-[#4A5D4E] dark:bg-[#4A5D4E]/20 dark:border-[#4A5D4E]/30 dark:text-[#BFE982]'
+                  : toastMessage.type === 'error'
+                  ? 'bg-red-55 border-red-100 text-red-600 dark:bg-red-950/20 dark:border-red-900/30 dark:text-red-400'
+                  : 'bg-orange-50 border-orange-100 text-[#D27D56] dark:bg-[#D27D56]/20 dark:border-[#D27D56]/30 dark:text-[#FE9358]'
+              }`}
+            >
+              <span>{toastMessage.text}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen bg-[#fbf9f8] dark:bg-[#121312] text-[#333333] dark:text-zinc-200 font-sans antialiased overflow-hidden select-none transition-colors duration-300">
+      <div className={`transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'w-0 opacity-0 -translate-x-full overflow-hidden' : 'w-64 opacity-100 translate-x-0'}`}>
+        <Sidebar
+          categories={categories}
+          selectedCategoryId={selectedCategoryId}
+          onSelectCategory={(id) => {
+            setSelectedCategoryId(id);
+            setEditingNote(null);
+            setActiveTab('Home');
+          }}
+          onAddCategory={handleAddCategory}
+          onEditCategory={handleEditCategory}
+          onDeleteCategory={handleDeleteCategory}
+          onOpenSettings={() => {
+            setActiveTab('Pricing');
+            triggerToast('Settings -> Upgrade Options.', 'info');
+          }}
+          onOpenHelp={() => {
+            triggerToast('Help: Click headers to navigate!', 'info');
+          }}
+          onCreateNote={() => {
+            setIsCreatingNote(true);
+            setActiveTab('Home');
+          }}
+        />
+      </div>
+
       <div className="flex-1 flex flex-col h-full overflow-hidden">
-        {/* Header Bar */}
         <Header
           activeTab={activeTab}
           onChangeTab={(tab) => {
@@ -328,12 +383,21 @@ export default function App() {
           onSearchChange={setSearchQuery}
           sortBy={sortBy}
           onSortChange={setSortBy}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
           isLoggedIn={user.isLoggedIn}
-          userEmail={user.email}
+          userEmail={user.username}
           onLogout={handleLogout}
+          onCreateNoteClick={() => {
+            setIsCreatingNote(true);
+            setActiveTab('Home');
+          }}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onToggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
         />
 
-        {/* Dashboard Banner Alerts */}
         <AnimatePresence>
           {toastMessage && (
             <motion.div
@@ -342,10 +406,10 @@ export default function App() {
               exit={{ opacity: 0, y: -20 }}
               className={`fixed top-4 right-4 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold font-sans ${
                 toastMessage.type === 'success'
-                  ? 'bg-[#4A5D4E]/10 border-[#4A5D4E]/20 text-[#4A5D4E]'
+                  ? 'bg-[#4A5D4E]/10 border-[#4A5D4E]/20 text-[#4A5D4E] dark:bg-[#4A5D4E]/20 dark:border-[#4A5D4E]/30 dark:text-[#BFE982]'
                   : toastMessage.type === 'error'
-                  ? 'bg-red-50 border-red-100 text-red-600'
-                  : 'bg-orange-50 border-orange-100 text-[#D27D56]'
+                  ? 'bg-red-50 border-red-100 text-red-600 dark:bg-red-950/20 dark:border-red-900/30 dark:text-red-400'
+                  : 'bg-orange-50 border-orange-100 text-[#D27D56] dark:bg-[#D27D56]/20 dark:border-[#D27D56]/30 dark:text-[#FE9358]'
               }`}
             >
               <span>{toastMessage.text}</span>
@@ -353,16 +417,14 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Dynamic Canvas Routing */}
-        <div className="flex-1 overflow-y-auto px-8 py-6 bg-[#fbf9f8]">
+        <div className="flex-1 overflow-y-auto px-8 py-6 bg-[#fbf9f8] dark:bg-[#121312] transition-colors duration-300">
           <div className="max-w-[1200px] mx-auto">
             {activeTab === 'Home' && (
               <div className="space-y-6">
-                {/* Simulated Limit Bar */}
-                {user.plan === 'Seedling' && (
-                  <div className="bg-[#f0eded] border border-[#eae8e7] rounded-2xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600">
+                {user.plan === 'Free' && (
+                  <div className="bg-[#f0eded] dark:bg-zinc-900 border border-[#eae8e7] dark:border-zinc-800 rounded-2xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600 dark:text-zinc-400 transition-colors duration-300">
                     <div className="flex items-center gap-2">
-                      <span className="text-[#4A5D4E] font-bold">Plan: Seedling</span>
+                      <span className="text-[#4A5D4E] dark:text-[#BFE982] font-bold">Plan: Free</span>
                       <span>•</span>
                       <span>Usage: <strong>{activeNotesCount}</strong> of <strong>{noteCapacity}</strong> notes</span>
                     </div>
@@ -375,50 +437,69 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Composing Editor Section */}
-                <NoteEditor
-                  categories={categories}
-                  selectedCategoryId={selectedCategoryId}
-                  editingNote={editingNote}
-                  onSaveNote={handleSaveNote}
-                  onCancelEdit={() => setEditingNote(null)}
-                  noteLimitReached={isCapacityReached}
-                />
-
-                {/* Grid Title / Count header */}
                 <div className="flex justify-between items-baseline mb-4 mt-8 pt-2">
-                  <h3 className="text-2xl font-display font-bold italic text-[#1b1c1c] tracking-tight">
-                    {selectedCategoryId === 'cat-archives'
-                      ? 'Archived Thoughts'
-                      : selectedCategoryId
+                  <h3 className="text-2xl font-display font-bold italic text-[#1b1c1c] dark:text-zinc-100 tracking-tight transition-colors">
+                    {selectedCategoryId !== null
                       ? `${categories.find((c) => c.id === selectedCategoryId)?.name || 'Category'} Thoughts`
                       : 'Recent Thoughts'}
                   </h3>
-                  <span className="text-xs text-gray-400 font-sans font-semibold">
-                    Showing {visibleNotes.length} notes
-                  </span>
+                  <div className="flex items-center gap-3">
+                    {(searchQuery.trim() || statusFilter !== 'All') && (
+                      <button
+                        onClick={() => {
+                          setSearchQuery('');
+                          setStatusFilter('All');
+                        }}
+                        className="text-xs text-[#D27D56] hover:text-[#b7613a] font-semibold cursor-pointer underline transition-colors"
+                      >
+                        Clear Filters
+                      </button>
+                    )}
+                    <span className="text-xs text-gray-400 dark:text-zinc-500 font-sans font-semibold transition-colors">
+                      Showing {visibleNotes.length} notes
+                    </span>
+                  </div>
                 </div>
 
-                {/* Notes Grid */}
                 {visibleNotes.length === 0 ? (
-                  <div className="py-16 text-center border-2 border-dashed border-gray-200 rounded-[24px] space-y-2">
-                    <p className="text-sm font-semibold text-gray-500 font-display italic">No thoughts found in this garden.</p>
-                    <p className="text-xs text-gray-400">Try creating a category, typing a new note, or clearing filters.</p>
+                  <div className="py-16 text-center border-2 border-dashed border-gray-200 dark:border-zinc-800 rounded-[24px] space-y-4 transition-colors duration-300">
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-gray-500 dark:text-zinc-400 font-display italic transition-colors">No thoughts found in this garden.</p>
+                      <p className="text-xs text-gray-400 dark:text-zinc-500 transition-colors">Try creating a category, typing a new note, or clearing filters.</p>
+                    </div>
+                    <div className="flex justify-center gap-3 pt-1">
+                      {(searchQuery.trim() || statusFilter !== 'All') && (
+                        <button
+                          onClick={() => {
+                            setSearchQuery('');
+                            setStatusFilter('All');
+                          }}
+                          className="px-4 py-2 bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-600 dark:text-zinc-300 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                        >
+                          Clear Filters
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setIsCreatingNote(true)}
+                        className="px-4 py-2 bg-[#D27D56] hover:bg-[#b7613a] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-sm shadow-[#D27D56]/10"
+                      >
+                        <Plus size={12} />
+                        <span>Create Note</span>
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                     <AnimatePresence>
                       {visibleNotes.map((note) => {
-                        const noteCat = categories.find((c) => c.id === note.categoryId) || categories[0];
+                        const noteCat = categories.find((c) => c.id === note.category) || categories[0];
                         return (
                           <NoteCard
-                            key={note.id}
-                            note={note}
-                            category={noteCat}
-                            onEdit={setEditingNote}
-                            onDelete={handleDeleteNote}
-                            onToggleArchive={handleToggleArchiveNote}
-                            onToggleFavorite={handleToggleFavoriteNote}
+                              key={note.id}
+                              note={note}
+                              category={noteCat}
+                              onEdit={setEditingNote}
+                              onDelete={handleDeleteNote}
                           />
                         );
                       })}
@@ -428,32 +509,95 @@ export default function App() {
               </div>
             )}
 
-            {/* Analytics Creative Pulse Dashboard Tab */}
             {activeTab === 'Analytics' && (
-              <AnalyticsView notes={notes} categories={categories} />
+              <AnalyticsView user={user} />
             )}
 
-            {/* Auth Sign In / Account Information Tab */}
-            {activeTab === 'Auth' && (
-              <AuthView
-                onLoginSuccess={handleLoginSuccess}
-                isLoggedIn={user.isLoggedIn}
-                currentUserEmail={user.email}
-                onLogout={handleLogout}
-              />
-            )}
-
-            {/* Pricing Tiers & boosters Tab */}
             {activeTab === 'Pricing' && (
               <PricingView
                 user={user}
                 onUpdatePlan={handleUpdatePlan}
-                onPurchaseBooster={handlePurchaseBooster}
+              />
+            )}
+
+            {activeTab === 'Auth' && (
+              <AuthView
+                onLoginSuccess={handleLoginSuccess}
+                isLoggedIn={user.isLoggedIn}
+                currentUserEmail={user.username}
+                onLogout={handleLogout}
+                user={user}
               />
             )}
           </div>
         </div>
       </div>
+
+      <AnimatePresence>
+        {(isCreatingNote || editingNote) && (
+          <div 
+            className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50 backdrop-blur-sm"
+            onClick={() => {
+              setEditingNote(null);
+              setIsCreatingNote(false);
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="w-full max-w-3xl relative"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <NoteEditor
+                categories={categories}
+                selectedCategoryId={selectedCategoryId}
+                editingNote={editingNote}
+                onSaveNote={(noteData) => {
+                  handleSaveNote(noteData);
+                  setIsCreatingNote(false);
+                }}
+                onCancelEdit={() => {
+                  setEditingNote(null);
+                  setIsCreatingNote(false);
+                }}
+                noteLimitReached={isCapacityReached}
+              />
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <ConfirmDialog
+        isOpen={deleteTarget !== null}
+        title={deleteTarget?.type === 'category' ? 'Delete Category' : 'Delete Thought'}
+        targetName={
+          deleteTarget
+            ? deleteTarget.type === 'category'
+              ? (categories.find((c) => c.id === deleteTarget.id)?.name || 'Category') + ' Category'
+              : notes.find((n) => n.id === deleteTarget.id)?.title || 'Note'
+            : undefined
+        }
+        message={
+          deleteTarget?.type === 'category'
+            ? 'Deleting this category is permanent.'
+            : 'Deleting this thought is permanent and cannot be undone.'
+        }
+        confirmText="Confirm Delete"
+        cancelText="Keep It"
+        onConfirm={() => {
+          if (deleteTarget) {
+            if (deleteTarget.type === 'category') {
+              executeDeleteCategory(deleteTarget.id);
+            } else {
+              executeDeleteNote(deleteTarget.id);
+            }
+          }
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
