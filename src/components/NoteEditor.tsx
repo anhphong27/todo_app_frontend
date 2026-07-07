@@ -1,19 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Note, Category, NoteStatus, ListItem } from '../types';
-import { List, X, Plus, Check } from 'lucide-react';
+import { Note, Category, NoteStatus } from '../types';
 import { motion } from 'motion/react';
 
 interface NoteEditorProps {
   categories: Category[];
-  selectedCategoryId: string | null;
+  selectedCategoryId: number | null;
   editingNote: Note | null;
   onSaveNote: (noteData: {
     title: string;
-    content: string;
-    categoryId: string;
+    description: string;
+    category: number | null;
     status: NoteStatus;
-    imageUrl?: string;
-    listItems?: ListItem[];
   }) => void;
   onCancelEdit?: () => void;
   noteLimitReached: boolean;
@@ -28,12 +25,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   noteLimitReached,
 }) => {
   const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
-  const [catId, setCatId] = useState('');
-  const [status, setStatus] = useState<NoteStatus>('Draft');
-  const [listItems, setListItems] = useState<ListItem[]>([]);
-  const [showListBuilder, setShowListBuilder] = useState(false);
-  const [newListItemText, setNewListItemText] = useState('');
+  const [description, setDescription] = useState('');
+  const [catId, setCatId] = useState<number | ''>('');
+  const [status, setStatus] = useState<NoteStatus>('pending');
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -44,69 +38,35 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       textarea.style.height = 'auto';
       textarea.style.height = `${Math.max(150, textarea.scrollHeight) + 40}px`;
     }
-  }, [content]);
+  }, [description]);
 
   // Sync state with editing note
   useEffect(() => {
     if (editingNote) {
       setTitle(editingNote.title);
-      setContent(editingNote.content);
-      setCatId(editingNote.categoryId);
+      setDescription(editingNote.description);
+      setCatId(editingNote.category || '');
       setStatus(editingNote.status);
-      setListItems(editingNote.listItems || []);
-      if (editingNote.listItems && editingNote.listItems.length > 0) {
-        setShowListBuilder(true);
-      } else {
-        setShowListBuilder(false);
-      }
     } else {
       setTitle('');
-      setContent('');
-      setCatId(selectedCategoryId && selectedCategoryId !== 'cat-archives' ? selectedCategoryId : (categories[0]?.id || ''));
-      setStatus('Draft');
-      setListItems([]);
-      setShowListBuilder(false);
+      setDescription('');
+      setCatId(selectedCategoryId || (categories[0]?.id || ''));
+      setStatus('pending');
     }
   }, [editingNote, selectedCategoryId, categories]);
 
   const handleSave = () => {
-    if (!title.trim() && !content.trim() && listItems.length === 0) return;
+    if (!title.trim() && !description.trim()) return;
     onSaveNote({
       title: title.trim() || 'Untitled Thought',
-      content: content.trim(),
-      categoryId: catId,
+      description: description.trim(),
+      category: typeof catId === 'number' ? catId : null,
       status,
-      imageUrl: editingNote?.imageUrl,
-      listItems: listItems.length > 0 ? listItems : undefined
     });
     if (!editingNote) {
       setTitle('');
-      setContent('');
-      setListItems([]);
-      setShowListBuilder(false);
+      setDescription('');
     }
-  };
-
-  const handleAddListItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newListItemText.trim()) return;
-    const newItem: ListItem = {
-      id: `li-${Date.now()}-${Math.random()}`,
-      text: newListItemText.trim(),
-      checked: false
-    };
-    setListItems([...listItems, newItem]);
-    setNewListItemText('');
-  };
-
-  const handleToggleListItem = (id: string) => {
-    setListItems(listItems.map(item =>
-      item.id === id ? { ...item, checked: !item.checked } : item
-    ));
-  };
-
-  const handleRemoveListItem = (id: string) => {
-    setListItems(listItems.filter(item => item.id !== id));
   };
 
   return (
@@ -129,60 +89,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           <textarea
             ref={textareaRef}
             placeholder="Start writing..."
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
             className="w-full text-sm text-gray-700 dark:text-zinc-300 placeholder-gray-400 dark:placeholder-zinc-650 bg-transparent border-none focus:outline-none focus:ring-0 resize-none font-sans overflow-hidden"
           />
         </div>
-
-        {/* Live Checkbox List Builder */}
-        {showListBuilder && (
-          <div className="mt-2 mb-4 p-4 bg-[#f6f3f2] dark:bg-zinc-950/40 rounded-xl border border-[#eae8e7] dark:border-zinc-850 relative z-10 space-y-2">
-            <div className="flex justify-between items-center mb-1">
-              <span className="text-xs font-bold text-[#4A5D4E] dark:text-[#BFE982] flex items-center gap-1">
-                <List size={14} /> Checkable List Items
-              </span>
-              <button onClick={() => { setListItems([]); setShowListBuilder(false); }} className="text-gray-400 hover:text-gray-600 dark:hover:text-zinc-200 cursor-pointer">
-                <X size={12} />
-              </button>
-            </div>
-
-            {/* List items render */}
-            <div className="space-y-1.5">
-              {listItems.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-2 group bg-white/70 dark:bg-zinc-900/50 px-2.5 py-1.5 rounded-lg border border-gray-100 dark:border-zinc-800">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleListItem(item.id)}
-                    className="flex items-center gap-2.5 text-xs text-left text-gray-700 dark:text-zinc-300 cursor-pointer"
-                  >
-                    <span className={`w-4 h-4 rounded-md border flex items-center justify-center transition-all ${item.checked ? 'bg-[#4A5D4E] border-[#4A5D4E] dark:bg-[#BFE982] dark:border-[#BFE982] text-white dark:text-zinc-950' : 'border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800'}`}>
-                      {item.checked && <Check size={10} strokeWidth={3} />}
-                    </span>
-                    <span className={item.checked ? 'line-through text-gray-400 dark:text-zinc-500' : 'text-gray-700 dark:text-zinc-300'}>{item.text}</span>
-                  </button>
-                  <button onClick={() => handleRemoveListItem(item.id)} className="text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
-                    <X size={12} />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            {/* Add item form */}
-            <form onSubmit={handleAddListItem} className="flex gap-2 pt-1.5">
-              <input
-                type="text"
-                placeholder="Add checklist item..."
-                value={newListItemText}
-                onChange={(e) => setNewListItemText(e.target.value)}
-                className="flex-1 text-xs px-2.5 py-1.5 border border-[#eae8e7] dark:border-zinc-800 rounded-lg bg-white dark:bg-zinc-900 text-gray-750 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-[#4A5D4E] dark:focus:ring-[#BFE982]"
-              />
-              <button type="submit" className="px-2.5 py-1.5 bg-[#4A5D4E] dark:bg-[#4A5D4E] hover:bg-[#3d4d40] text-white text-xs font-semibold rounded-lg flex items-center gap-1 transition-all cursor-pointer">
-                <Plus size={12} /> Add
-              </button>
-            </form>
-          </div>
-        )}
       </div>
 
       <hr className="border-[#f0eded] dark:border-zinc-800 mb-4 relative z-10" />
@@ -191,23 +102,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4 relative z-10">
         {/* Left Action Icons */}
         <div className="flex items-center gap-3">
-          {/* List Creator trigger */}
-          <button
-            onClick={() => setShowListBuilder(!showListBuilder)}
-            className={`p-2 rounded-lg hover:bg-[#f0eded] dark:hover:bg-zinc-800 transition-all cursor-pointer ${showListBuilder ? 'text-[#4A5D4E] dark:text-[#BFE982] bg-[#4A5D4E]/10 dark:bg-[#BFE982]/10' : 'text-gray-500 dark:text-zinc-400'}`}
-            title="Create list items"
-          >
-            <List size={20} />
-          </button>
-
           {/* Dynamic Category Selector */}
           <div className="flex items-center gap-1.5 border-l border-gray-200 dark:border-zinc-800 pl-3.5">
             <span className="text-xs text-gray-400 dark:text-zinc-500">Category:</span>
             <select
               value={catId}
-              onChange={(e) => setCatId(e.target.value)}
+              onChange={(e) => setCatId(e.target.value ? Number(e.target.value) : '')}
               className="text-xs font-semibold bg-transparent dark:bg-zinc-900 border-none text-gray-700 dark:text-zinc-300 focus:outline-none focus:ring-0 cursor-pointer hover:text-[#4A5D4E] dark:hover:text-[#BFE982]"
             >
+              <option value="">Uncategorized</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id} className="dark:bg-zinc-900">
                   {c.name}
@@ -224,9 +127,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               onChange={(e) => setStatus(e.target.value as NoteStatus)}
               className="text-xs font-semibold bg-transparent dark:bg-zinc-900 border-none text-gray-700 dark:text-zinc-300 focus:outline-none focus:ring-0 cursor-pointer hover:text-[#4A5D4E] dark:hover:text-[#BFE982]"
             >
-              <option value="Draft" className="dark:bg-zinc-900">Draft</option>
-              <option value="Completed" className="dark:bg-zinc-900">Completed</option>
-              <option value="Archived" className="dark:bg-zinc-900">Archived</option>
+              <option value="pending" className="dark:bg-zinc-900">Pending</option>
+              <option value="in_progress" className="dark:bg-zinc-900">In Progress</option>
+              <option value="done" className="dark:bg-zinc-900">Done</option>
             </select>
           </div>
         </div>
