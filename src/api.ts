@@ -19,9 +19,9 @@ async function handleResponse(response: Response) {
       window.dispatchEvent(new Event('auth_error'));
     }
     const errorData = await response.json().catch(() => ({}));
-    
+
     let errorMessage = errorData.detail || errorData.non_field_errors?.[0];
-    
+
     // If no generic detail/non_field_errors, try to extract the first field error
     if (!errorMessage && typeof errorData === 'object' && Object.keys(errorData).length > 0) {
       const firstKey = Object.keys(errorData)[0];
@@ -32,7 +32,7 @@ async function handleResponse(response: Response) {
         errorMessage = `${firstKey}: ${firstError}`;
       }
     }
-    
+
     throw new Error(errorMessage || 'API request failed');
   }
   if (response.status === 204) return null;
