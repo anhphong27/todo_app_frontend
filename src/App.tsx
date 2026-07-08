@@ -22,7 +22,7 @@ export default function App() {
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [isCreatingNote, setIsCreatingNote] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'All' | NoteStatus>('All');
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => window.innerWidth < 768);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('date-desc');
@@ -345,8 +345,17 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen bg-[#fbf9f8] dark:bg-[#121312] text-[#333333] dark:text-zinc-200 font-sans antialiased overflow-hidden select-none transition-colors duration-300">
-      <div className={`transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'w-0 opacity-0 -translate-x-full overflow-hidden' : 'w-64 opacity-100 translate-x-0'}`}>
+    <div className="flex h-screen bg-[#fbf9f8] dark:bg-[#121312] text-[#333333] dark:text-zinc-200 font-sans antialiased overflow-hidden select-none transition-colors duration-300 relative">
+      {/* Mobile Sidebar Overlay */}
+      {!isSidebarCollapsed && (
+        <div 
+          className="md:hidden fixed inset-0 bg-black/20 dark:bg-black/40 z-30 backdrop-blur-sm transition-opacity"
+          onClick={() => setIsSidebarCollapsed(true)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <div className={`fixed md:relative z-40 h-full transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'w-0 opacity-0 -translate-x-full overflow-hidden' : 'w-64 opacity-100 translate-x-0'}`}>
         <Sidebar
           categories={categories}
           selectedCategoryId={selectedCategoryId}
@@ -354,6 +363,7 @@ export default function App() {
             setSelectedCategoryId(id);
             setEditingNote(null);
             setActiveTab('Home');
+            if (window.innerWidth < 768) setIsSidebarCollapsed(true);
           }}
           onAddCategory={handleAddCategory}
           onEditCategory={handleEditCategory}
@@ -368,6 +378,7 @@ export default function App() {
           onCreateNote={() => {
             setIsCreatingNote(true);
             setActiveTab('Home');
+            if (window.innerWidth < 768) setIsSidebarCollapsed(true);
           }}
         />
       </div>
@@ -417,7 +428,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        <div className="flex-1 overflow-y-auto px-8 py-6 bg-[#fbf9f8] dark:bg-[#121312] transition-colors duration-300">
+        <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6 bg-[#fbf9f8] dark:bg-[#121312] transition-colors duration-300">
           <div className="max-w-[1200px] mx-auto">
             {activeTab === 'Home' && (
               <div className="space-y-6">

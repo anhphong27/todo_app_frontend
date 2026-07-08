@@ -82,9 +82,9 @@ export const Header: React.FC<HeaderProps> = ({
   const titleDetails = getPageTitleDetails();
 
   return (
-    <header className="h-16 border-b border-[#eae8e7] dark:border-zinc-800 bg-[#fbf9f8] dark:bg-[#121312] px-6 flex items-center justify-between shrink-0 select-none transition-colors duration-300">
+    <header className="h-16 border-b border-[#eae8e7] dark:border-zinc-800 bg-[#fbf9f8] dark:bg-[#121312] px-3 md:px-6 flex items-center justify-between shrink-0 select-none transition-colors duration-300">
       {/* Left: Sidebar Toggle, Brand indicator (when collapsed), and conditional controls */}
-      <div className="flex items-center gap-4 flex-1 mr-4">
+      <div className="flex items-center gap-2 md:gap-4 flex-1 mr-2 md:mr-4">
         {/* Toggle Sidebar Button */}
         <button
           onClick={onToggleSidebar}
@@ -106,7 +106,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Adaptive Controls based on active tab */}
         {activeTab === 'Home' ? (
-          <div className="flex items-center gap-3 w-full max-w-xl animate-fadeIn">
+          <div className="flex items-center gap-1.5 md:gap-3 w-full max-w-xl animate-fadeIn">
             {/* Collapsed New Note CTA */}
             {isSidebarCollapsed && (
               <button
@@ -119,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({
             )}
 
             {/* Search Input Box */}
-            <div className="relative flex-1 min-w-[140px] max-w-[240px]">
+            <div className="relative flex-1 min-w-[100px] md:min-w-[140px] max-w-[240px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-zinc-500" size={14} />
               <input
                 type="text"
@@ -137,9 +137,10 @@ export const Header: React.FC<HeaderProps> = ({
                   setShowSortDropdown(!showSortDropdown);
                   setShowStatusDropdown(false);
                 }}
-                className="flex items-center gap-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-[#eae8e7] dark:border-zinc-800 text-xs font-semibold text-gray-600 dark:text-zinc-400 rounded-xl cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800 transition-all select-none"
+                className="flex items-center gap-1 px-2 py-1.5 md:px-3 bg-white dark:bg-zinc-900 border border-[#eae8e7] dark:border-zinc-800 text-xs font-semibold text-gray-600 dark:text-zinc-400 rounded-xl cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800 transition-all select-none"
               >
-                <span>Sort: {getSortLabel(sortBy)}</span>
+                <span className="hidden md:inline">Sort: </span>
+                <span>{getSortLabel(sortBy)}</span>
                 <ChevronDown size={12} className="text-gray-400 transition-transform duration-200" />
               </button>
 
@@ -177,9 +178,10 @@ export const Header: React.FC<HeaderProps> = ({
                   setShowStatusDropdown(!showStatusDropdown);
                   setShowSortDropdown(false);
                 }}
-                className="flex items-center gap-1 px-3 py-1.5 bg-white dark:bg-zinc-900 border border-[#eae8e7] dark:border-zinc-800 text-xs font-semibold text-gray-600 dark:text-zinc-400 rounded-xl cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800 transition-all select-none"
+                className="flex items-center gap-1 px-2 py-1.5 md:px-3 bg-white dark:bg-zinc-900 border border-[#eae8e7] dark:border-zinc-800 text-xs font-semibold text-gray-600 dark:text-zinc-400 rounded-xl cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800 transition-all select-none"
               >
-                <span>Status: {statusFilter.replace('_', ' ')}</span>
+                <span className="hidden md:inline">Status: </span>
+                <span className="capitalize">{statusFilter.replace('_', ' ')}</span>
                 <ChevronDown size={12} className="text-gray-400 transition-transform duration-200" />
               </button>
 
@@ -217,7 +219,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Right: Segmented Navigation Control, Theme Toggle, and Logout */}
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="flex items-center gap-1.5 md:gap-3 shrink-0">
         <nav className="flex items-center gap-1 bg-[#f0eded]/60 dark:bg-zinc-900/60 p-1 rounded-xl border border-[#eae8e7]/60 dark:border-zinc-800/60 select-none">
           {[
             { id: 'Home', label: 'Workspace', icon: Home },
