@@ -11,6 +11,7 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { Plus } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { api } from './api';
+import { Analytics } from '@vercel/analytics/react';
 
 const STORAGE_KEY_USER = 'notesapp_user_v1';
 
@@ -609,6 +610,7 @@ export default function App() {
         }}
         onCancel={() => setDeleteTarget(null)}
       />
+      <Analytics />
     </div>
   );
 }
